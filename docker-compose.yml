@@ -1,0 +1,12 @@
+services:
+  litterbot:
+    build: .
+    container_name: litterbot
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      - TZ=America/Chicago
+    ports:
+      - "8795:8795"   # LAN + Tailscale only. Do NOT port-forward this on the router.
+    volumes:
+      - ./data:/data  # SQLite DB + cached Whisker token live here
