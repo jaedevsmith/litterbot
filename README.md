@@ -4,6 +4,28 @@ Local history, health alerts and a dashboard for a Whisker Litter-Robot 4. Polls
 [pylitterbot](https://github.com/natekspencer/pylitterbot), keeps everything in SQLite, and serves a
 dashboard + JSON API on port **8795**. A local LLM (Ollama) writes a weekly cat report, and is optional.
 
+![Dashboard](docs/screenshots/dashboard.png)
+
+<details>
+<summary><b>More screenshots</b></summary>
+
+**Charts:** weight, visits per day, litter/drawer levels, clean cycles, time-of-day heatmap
+![Charts](docs/screenshots/charts.png)
+
+**Fault + alert history**
+![Faults and alerts](docs/screenshots/faults-alerts.png)
+
+**Vet report** (print or Save as PDF)
+![Vet report](docs/screenshots/vet-report.png)
+
+**Phone** (works as a home-screen app)
+
+<img src="docs/screenshots/mobile.png" width="320" alt="Mobile view">
+
+</details>
+
+<sub>Screenshots use made-up demo data and fictional cats.</sub>
+
 ## Features
 
 - **Dashboard:** litter/drawer levels, cycles, per-cat weight trends, visits per day, time-of-day heatmap, activity log, controls
@@ -16,7 +38,7 @@ dashboard + JSON API on port **8795**. A local LLM (Ollama) writes a weekly cat 
 - **Vet report:** printable page (or Save as PDF) with weight curves, visit patterns and alerts for 30–365 days
 - **Fault history:** sensor/motor/pinch faults over time
 - **Cat photos:** pulled from the Whisker app automatically, or click a cat's avatar to upload your own (auto-cropped to 256×256)
-- **Add to Home Screen** works on iPhone/Android, with a proper app icon
+- **Phone-friendly** layout, and Add to Home Screen works on iPhone/Android with a proper app icon
 - **Push notifications** via [ntfy](https://ntfy.sh) for alerts and the weekly report (optional)
 - **Home Assistant** via REST sensors or MQTT auto-discovery (optional)
 
