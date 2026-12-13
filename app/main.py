@@ -78,6 +78,22 @@ def index():
     return FileResponse(STATIC / "index.html")
 
 
+@app.get("/favicon.ico", include_in_schema=False)
+def favicon():
+    return FileResponse(STATIC / "favicon.ico", media_type="image/x-icon")
+
+
+@app.get("/apple-touch-icon.png", include_in_schema=False)
+@app.get("/apple-touch-icon-precomposed.png", include_in_schema=False)
+def touch_icon():
+    return FileResponse(STATIC / "apple-touch-icon.png", media_type="image/png")
+
+
+@app.get("/site.webmanifest", include_in_schema=False)
+def manifest():
+    return FileResponse(STATIC / "site.webmanifest", media_type="application/manifest+json")
+
+
 @app.get("/healthz")
 def healthz():
     return {

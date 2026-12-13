@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect width="64" height="64" rx="14" fill="#171a21"/>
+  <!-- cat head -->
+  <path d="M13 50 C10 40 11 30 14 24 L12 9 L25 18 C29 16.6 35 16.6 39 18 L52 9 L50 24 C53 30 54 40 51 50 C46 56 18 56 13 50 Z" fill="#60a5fa"/>
+  <!-- inner ears -->
+  <path d="M16.5 21.5 L15.6 14 L21.8 18.3 Z M47.5 21.5 L48.4 14 L42.2 18.3 Z" fill="#f472b6"/>
+  <!-- eyes -->
+  <ellipse cx="24" cy="34" rx="3.6" ry="4.6" fill="#0f1115"/>
+  <ellipse cx="40" cy="34" rx="3.6" ry="4.6" fill="#0f1115"/>
+  <ellipse cx="25.2" cy="32.4" rx="1.1" ry="1.4" fill="#e6e8ec"/>
+  <ellipse cx="41.2" cy="32.4" rx="1.1" ry="1.4" fill="#e6e8ec"/>
+  <!-- nose + mouth -->
+  <path d="M29.6 41 L34.4 41 L32 43.8 Z" fill="#f472b6"/>
+  <path d="M32 43.8 Q32 47 28.5 47 M32 43.8 Q32 47 35.5 47" stroke="#0f1115" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+</svg>

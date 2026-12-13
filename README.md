@@ -15,7 +15,8 @@ dashboard + JSON API on port **8795**. A local LLM (Ollama) writes a weekly cat 
 - **Weekly cat report:** Python computes the numbers, your local LLM writes a short note about each cat. Runs Sunday 8am by default.
 - **Vet report:** printable page (or Save as PDF) with weight curves, visit patterns and alerts for 30–365 days
 - **Fault history:** sensor/motor/pinch faults over time
-- **Cat photos:** click a cat's avatar to upload a thumbnail (auto-cropped to 256×256)
+- **Cat photos:** pulled from the Whisker app automatically, or click a cat's avatar to upload your own (auto-cropped to 256×256)
+- **Add to Home Screen** works on iPhone/Android, with a proper app icon
 - **Push notifications** via [ntfy](https://ntfy.sh) for alerts and the weekly report (optional)
 - **Home Assistant** via REST sensors or MQTT auto-discovery (optional)
 
