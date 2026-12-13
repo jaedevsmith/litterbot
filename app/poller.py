@@ -10,15 +10,17 @@ import re
 from datetime import datetime, timedelta, timezone
 
 from pylitterbot import Account
+from pylitterbot.exceptions import LitterRobotLoginException
 from pylitterbot.enums import LitterBoxStatus
 from pylitterbot.robot.litterrobot4 import LitterRobot4
 
 from . import db
+from .config import env
 
 log = logging.getLogger("litterbot.poller")
 
-USERNAME = os.environ.get("WHISKER_USERNAME")
-PASSWORD = os.environ.get("WHISKER_PASSWORD")
+USERNAME = env("WHISKER_USERNAME") or None
+PASSWORD = env("WHISKER_PASSWORD") or None
 TOKEN_PATH = os.environ.get("TOKEN_PATH", "/data/token.json")
 
 POLL_SECONDS = int(os.environ.get("POLL_SECONDS", "300"))       # robot status + activity
@@ -115,6 +117,15 @@ class Poller:
                 await asyncio.sleep(POLL_SECONDS)
             except asyncio.CancelledError:
                 raise
+            except LitterRobotLoginException as e:
+                self.last_error = f"Whisker login failed: {e} Check WHISKER_USERNAME/WHISKER_PASSWORD in .env (wrap the password in single quotes if it has $ or #)."
+                log.error(self.last_error)
+                self.account = None
+                try:
+                    os.remove(TOKEN_PATH)  # stale token can cause this too
+                except OSError:
+                    pass
+                await asyncio.sleep(900)  # bad creds: don't hammer Whisker
             except Exception as e:  # keep the loop alive no matter what Whisker does
                 self.last_error = f"{type(e).__name__}: {e}"
                 log.exception("Poll failed, retrying in %ss", backoff)

@@ -11,13 +11,14 @@ import logging
 import os
 
 from . import analytics
+from .config import env
 
 log = logging.getLogger("litterbot.mqtt")
 
-MQTT_HOST = os.environ.get("MQTT_HOST", "")
+MQTT_HOST = env("MQTT_HOST")
 MQTT_PORT = int(os.environ.get("MQTT_PORT", "1883"))
-MQTT_USER = os.environ.get("MQTT_USER", "")
-MQTT_PASS = os.environ.get("MQTT_PASS", "")
+MQTT_USER = env("MQTT_USER")
+MQTT_PASS = env("MQTT_PASS")
 BASE = os.environ.get("MQTT_BASE_TOPIC", "litterbot")
 DISCOVERY = os.environ.get("MQTT_DISCOVERY_PREFIX", "homeassistant")
 

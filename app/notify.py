@@ -7,10 +7,17 @@ import os
 
 import aiohttp
 
+from .config import env
+
 log = logging.getLogger("litterbot.notify")
 
-NTFY_URL = os.environ.get("NTFY_URL", "")      # e.g. https://ntfy.sh/some-long-random-topic
-NTFY_TOKEN = os.environ.get("NTFY_TOKEN", "")  # optional, for protected topics
+NTFY_URL = env("NTFY_URL")      # e.g. https://ntfy.sh/some-long-random-topic
+NTFY_TOKEN = env("NTFY_TOKEN")  # optional, for protected topics
+
+
+if NTFY_URL and not NTFY_URL.startswith(("http://", "https://")):
+    log.warning("NTFY_URL doesn't look like a URL, ignoring it: %r", NTFY_URL[:40])
+    NTFY_URL = ""
 
 
 def enabled() -> bool:

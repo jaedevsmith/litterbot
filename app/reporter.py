@@ -12,13 +12,14 @@ from statistics import mean, median
 import aiohttp
 
 from . import db, notify
+from .config import env
 from .analytics import FAULTS, TZ, pet_names
 from .health import SHORT_VISIT_SECONDS, weight_window
 
 log = logging.getLogger("litterbot.reporter")
 
-OLLAMA_URL = os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434")
-OLLAMA_MODEL = os.environ.get("OLLAMA_MODEL", "qwen3:8b")
+OLLAMA_URL = env("OLLAMA_URL", "http://127.0.0.1:11434")
+OLLAMA_MODEL = env("OLLAMA_MODEL", "qwen3:8b")
 REPORT_DAY = int(os.environ.get("REPORT_DAY", "6"))     # 0=Mon ... 6=Sun
 REPORT_HOUR = int(os.environ.get("REPORT_HOUR", "8"))   # local time
 NIGHT = set(range(22, 24)) | set(range(0, 6))           # 10pm-6am

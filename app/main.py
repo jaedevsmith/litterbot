@@ -13,6 +13,7 @@ from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from . import analytics, db, health, reporter
+from .config import env
 from .mqtt_bridge import MqttBridge
 from .poller import Poller
 
@@ -23,7 +24,7 @@ logging.basicConfig(
 log = logging.getLogger("litterbot")
 
 ENABLE_CONTROLS = os.environ.get("ENABLE_CONTROLS", "true").lower() == "true"
-CONTROL_TOKEN = os.environ.get("CONTROL_TOKEN", "")  # optional extra lock on the buttons
+CONTROL_TOKEN = env("CONTROL_TOKEN")  # optional extra lock on the buttons
 DISABLE_POLLER = os.environ.get("DISABLE_POLLER", "false").lower() == "true"  # for testing
 
 STATIC = Path(__file__).parent / "static"
