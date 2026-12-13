@@ -68,6 +68,16 @@
   .hdr-btn{margin-left:14px}
   .pill{display:inline-block;background:#222733;border:1px solid var(--line);border-radius:999px;padding:2px 9px;margin:2px 4px 2px 0;font-size:12px}
   .hist td:first-child{width:120px}
+  dialog{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:14px;
+         padding:20px 22px;width:min(380px,calc(100vw - 32px))}
+  dialog::backdrop{background:rgba(0,0,0,.6)}
+  dialog h3{margin:0 0 6px;font-size:17px}
+  dialog p{margin:0 0 18px;color:var(--dim)}
+  .dlg-btns{display:flex;gap:10px}
+  .dlg-btns button{flex:1;padding:12px;font-size:15px;border-radius:10px}
+  .dlg-ok{background:#1d4ed8;border-color:#1d4ed8}
+  .dlg-ok.danger{background:#b91c1c;border-color:#b91c1c}
+  .cmdbtn:disabled{opacity:.5;cursor:wait}
   @media (max-width:640px){
     header{flex-wrap:wrap;gap:6px 10px;padding:12px 14px}
     header h1{font-size:17px}
@@ -100,6 +110,16 @@
 <main>
   <div class="err" id="err"></div>
   <div class="alerts" id="alerts"></div>
+  <dialog id="confirmDlg">
+    <form method="dialog">
+      <h3 id="confirmTitle">Are you sure?</h3>
+      <p id="confirmText"></p>
+      <div class="dlg-btns">
+        <button value="cancel" class="dlg-cancel" autofocus>Cancel</button>
+        <button value="ok" id="confirmOk" class="dlg-ok">Confirm</button>
+      </div>
+    </form>
+  </dialog>
   <input type="file" id="photoInput" accept="image/*" style="display:none">
 
   <div class="grid tiles">
@@ -109,10 +129,10 @@
     <div class="card"><div class="label">Lifetime cycles</div><div class="big" id="cycleCount">—</div><div class="sub">robot odometer</div></div>
     <div class="card" id="controlsCard"><div class="label">Controls</div>
       <div class="controls" style="margin-top:10px">
-        <button onclick="cmd('clean')">Clean cycle</button>
-        <button onclick="cmd('nightlight_on')">Light on</button>
-        <button onclick="cmd('nightlight_off')">Light off</button>
-        <button class="danger" onclick="cmd('reset','Reset the robot? Make sure the globe is clear.')">Reset</button>
+        <button class="cmdbtn" onclick="cmd('clean')">Clean cycle</button>
+        <button class="cmdbtn" onclick="cmd('nightlight_on')">Light on</button>
+        <button class="cmdbtn" onclick="cmd('nightlight_off')">Light off</button>
+        <button class="cmdbtn danger" onclick="cmd('reset')">Reset</button>
       </div>
     </div>
   </div>
@@ -252,13 +272,44 @@ async function loadLog() {
   $('log').innerHTML = a.map(r => `<tr><td>${fmtTime(r.ts)}</td><td>${esc(r.action)}</td></tr>`).join('');
 }
 
-async function cmd(c, confirmMsg) {
-  if (confirmMsg && !confirm(confirmMsg)) return;
+const COMMANDS = {
+  clean:          {title: 'Start a clean cycle?', text: 'The globe will rotate and dump. Make sure no cat is inside or about to hop in.', ok: 'Start cycle'},
+  nightlight_on:  {title: 'Turn the night light on?', text: '', ok: 'Turn on'},
+  nightlight_off: {title: 'Turn the night light off?', text: '', ok: 'Turn off'},
+  reset:          {title: 'Reset the robot?', text: 'Clears errors and may start a cycle. Make sure the globe is clear and no cat is near it.', ok: 'Reset', danger: true},
+};
+
+function confirmBox({title, text, ok, danger}) {
+  const dlg = $('confirmDlg');
+  $('confirmTitle').textContent = title;
+  $('confirmText').textContent = text || '';
+  $('confirmText').style.display = text ? '' : 'none';
+  $('confirmOk').textContent = ok || 'Confirm';
+  $('confirmOk').classList.toggle('danger', !!danger);
+  dlg.returnValue = 'cancel';
+  return new Promise(res => {
+    dlg.addEventListener('close', () => res(dlg.returnValue === 'ok'), {once: true});
+    dlg.showModal();
+    dlg.querySelector('.dlg-cancel').focus();  // Enter / accidental tap lands on Cancel
+  });
+}
+
+let cmdBusy = false;
+async function cmd(c) {
+  if (cmdBusy) return;
+  if (!(await confirmBox(COMMANDS[c]))) return;
   const headers = authHeaders(); if (headers === null) return;
-  const r = await fetch('/api/cmd/' + c, {method: 'POST', headers});
-  if (r.status === 401) localStorage.removeItem('litterbot_token');
-  const body = await r.json().catch(() => ({}));
-  alert(r.ok ? `Sent: ${c}` : `Failed: ${body.detail || r.status}`);
+  cmdBusy = true;
+  document.querySelectorAll('.cmdbtn').forEach(b => b.disabled = true);
+  try {
+    const r = await fetch('/api/cmd/' + c, {method: 'POST', headers});
+    if (r.status === 401) localStorage.removeItem('litterbot_token');
+    const body = await r.json().catch(() => ({}));
+    alert(r.ok ? `Sent: ${COMMANDS[c].ok}` : `Failed: ${body.detail || r.status}`);
+  } finally {
+    cmdBusy = false;
+    document.querySelectorAll('.cmdbtn').forEach(b => b.disabled = false);
+  }
 }
 
 const esc = t => String(t ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -344,6 +395,7 @@ async function loadAll() {
   const res = await Promise.allSettled(jobs.map(f => f()));
   res.filter(r => r.status === 'rejected').forEach(r => console.error(r.reason));
 }
+$('confirmDlg').addEventListener('click', e => { if (e.target === e.currentTarget) e.currentTarget.close('cancel'); });
 loadAll();
 setInterval(loadAll, 60000);
 </script>
