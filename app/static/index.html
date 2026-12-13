@@ -29,7 +29,7 @@
   .bar{height:6px;background:var(--line);border-radius:4px;margin-top:8px;overflow:hidden}
   .bar>i{display:block;height:100%;border-radius:4px}
   .cat h3{margin:0 0 8px;font-size:16px;display:flex;align-items:center;gap:10px}
-  .cat img{width:34px;height:34px;border-radius:50%;object-fit:cover;background:var(--line)}
+  
   .cat .row{display:flex;justify-content:space-between;padding:4px 0;border-top:1px solid var(--line)}
   .cat .row:first-of-type{border-top:0}
   .up{color:var(--warn)} .down{color:var(--bad)} .flat{color:var(--good)}
@@ -48,6 +48,20 @@
   .heat div{height:20px;border-radius:3px}
   .heat .lbl{color:var(--dim);display:flex;align-items:center;height:auto}
   .heat .hr{color:var(--dim);text-align:center;height:auto}
+  .alerts{display:none;margin-bottom:14px}
+  .alert{display:flex;align-items:center;gap:10px;background:#3a2a12;border:1px solid #6b4a17;color:#fde68a;
+         padding:10px 14px;border-radius:10px;margin-bottom:8px}
+  .alert b{color:#fbbf24;white-space:nowrap}
+  .alert .x{margin-left:auto;background:none;border:0;color:#fde68a;font-size:18px;padding:0 4px}
+  .avatar{width:44px;height:44px;border-radius:50%;object-fit:cover;background:var(--line);cursor:pointer;
+          display:inline-flex;align-items:center;justify-content:center;font-weight:700;color:var(--dim);
+          border:2px solid transparent;flex:none}
+  .avatar:hover{border-color:var(--accent)}
+  .report{white-space:pre-wrap;line-height:1.6;max-height:420px;overflow:auto}
+  .wide{grid-column:1/-1}
+  .hdr-btn{margin-left:14px}
+  .pill{display:inline-block;background:#222733;border:1px solid var(--line);border-radius:999px;padding:2px 9px;margin:2px 4px 2px 0;font-size:12px}
+  .hist td:first-child{width:120px}
 </style>
 </head>
 <body>
@@ -55,10 +69,13 @@
   <span class="dot" id="onlineDot"></span>
   <h1 id="robotName">litterbot</h1>
   <span class="sub" id="robotStatus"></span>
+  <button class="hdr-btn" onclick="window.open('/report?days=90','_blank')">Vet report</button>
   <div class="meta"><div id="lastPoll">—</div><div id="fw"></div></div>
 </header>
 <main>
   <div class="err" id="err"></div>
+  <div class="alerts" id="alerts"></div>
+  <input type="file" id="photoInput" accept="image/*" style="display:none">
 
   <div class="grid tiles">
     <div class="card"><div class="label">Litter level</div><div class="big" id="litter">—</div><div class="bar"><i id="litterBar"></i></div></div>
@@ -78,6 +95,11 @@
   <div class="grid cats" id="cats"></div>
 
   <div class="grid charts">
+    <div class="card wide"><h2>Weekly cat report
+      <select id="reportSel" onchange="showReport()"></select>
+      <button style="float:right;margin:-6px 10px 0 0;padding:4px 10px" onclick="genReport(this)">Generate now</button></h2>
+      <div class="sub" id="reportMeta"></div>
+      <div class="report" id="reportBody">No reports yet. The first one runs Sunday morning, or hit "Generate now".</div></div>
     <div class="card"><h2>Weight
       <select id="wDays" onchange="loadWeights()"><option value="30">30d</option><option value="90" selected>90d</option><option value="365">1y</option></select></h2>
       <div class="chartbox"><canvas id="weightChart"></canvas></div></div>
@@ -86,6 +108,9 @@
     <div class="card"><h2>Clean cycles per day</h2><div class="chartbox"><canvas id="cycleChart"></canvas></div></div>
     <div class="card"><h2>When they go (last 30 days, by hour)</h2><div id="heat" class="heat"></div></div>
     <div class="card"><h2>Activity log</h2><div class="log"><table id="log"></table></div></div>
+    <div class="card"><h2>Fault history (90 days)</h2><div class="chartbox"><canvas id="faultChart"></canvas></div>
+      <div id="faultTotals" style="margin-top:10px"></div></div>
+    <div class="card"><h2>Alert history (90 days)</h2><div class="log"><table id="alertHist" class="hist"></table></div></div>
   </div>
 </main>
 
@@ -136,13 +161,15 @@ async function loadPets() {
     const cls = ch == null ? '' : Math.abs(p.weight_change_pct_30d) < 3 ? 'flat' : ch > 0 ? 'up' : 'down';
     const arrow = ch == null ? '' : ch > 0 ? '▲' : ch < 0 ? '▼' : '•';
     return `<div class="card cat" style="border-top:3px solid ${colorFor(p.name)}">
-      <h3>${p.image_url ? `<img src="${p.image_url}" alt="">` : ''}${p.name}</h3>
+      <h3>${avatar(p)}${esc(p.name)}</h3>
       <div class="row"><span>Latest weight</span><b>${p.latest_weight ?? '—'} lb</b></div>
       <div class="row"><span>7-day median</span><span>${p.weight_7d ?? '—'} lb</span></div>
       <div class="row"><span>vs. a month ago</span><span class="${cls}">${ch == null ? 'not enough data' : `${arrow} ${Math.abs(ch).toFixed(2)} lb (${p.weight_change_pct_30d}%)`}</span></div>
       <div class="row"><span>Visits today</span><span>${p.visits_today}</span></div>
       <div class="row"><span>Avg visits/day (7d)</span><span>${p.visits_per_day_7d}</span></div>
       <div class="row"><span>Last visit</span><span>${ago(p.last_visit)}</span></div>
+      <div class="row"><span>Typical visit length (7d)</span><span>${p.median_visit_s_7d != null ? fmtDur(p.median_visit_s_7d) : '—'}</span></div>
+      <div class="row"><span>Very short visits (7d)</span><span>${p.short_visits_7d}</span></div>
     </div>`;
   }).join('') || '<div class="card sub">No pet profiles yet. Set them up in the Whisker app so SmartScale can tell the cats apart.</div>';
 }
@@ -197,25 +224,98 @@ async function loadHeat() {
 
 async function loadLog() {
   const a = await j('/api/activity?limit=150');
-  $('log').innerHTML = a.map(r => `<tr><td>${fmtTime(r.ts)}</td><td>${r.action}</td></tr>`).join('');
+  $('log').innerHTML = a.map(r => `<tr><td>${fmtTime(r.ts)}</td><td>${esc(r.action)}</td></tr>`).join('');
 }
 
 async function cmd(c, confirmMsg) {
   if (confirmMsg && !confirm(confirmMsg)) return;
-  const headers = {};
-  if (window.TOKEN_REQUIRED) {
-    let t = localStorage.getItem('litterbot_token');
-    if (!t) { t = prompt('Control token:'); if (!t) return; localStorage.setItem('litterbot_token', t); }
-    headers['X-Token'] = t;
-  }
+  const headers = authHeaders(); if (headers === null) return;
   const r = await fetch('/api/cmd/' + c, {method: 'POST', headers});
   if (r.status === 401) localStorage.removeItem('litterbot_token');
   const body = await r.json().catch(() => ({}));
   alert(r.ok ? `Sent: ${c}` : `Failed: ${body.detail || r.status}`);
 }
 
+const esc = t => String(t ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const fmtDur = s => s < 90 ? `${Math.round(s)} s` : `${(s/60).toFixed(1)} min`;
+const authHeaders = () => {
+  if (!window.TOKEN_REQUIRED) return {};
+  let t = localStorage.getItem('litterbot_token');
+  if (!t) { t = prompt('Control token:'); if (!t) return null; localStorage.setItem('litterbot_token', t); }
+  return {'X-Token': t};
+};
+
+function avatar(p) {
+  const v = Date.now() >> 16;  // cache-buster that changes every ~minute
+  const src = p.has_photo ? `/api/pets/${encodeURIComponent(p.id)}/photo?v=${v}` : p.image_url;
+  const title = 'Click to upload a photo';
+  return src
+    ? `<img class="avatar" src="${src}" title="${title}" onclick="pickPhoto('${p.id}')" alt="">`
+    : `<span class="avatar" title="${title}" onclick="pickPhoto('${p.id}')">${esc(p.name[0] || '?')}</span>`;
+}
+
+let photoPet = null;
+function pickPhoto(id) { photoPet = id; $('photoInput').value = ''; $('photoInput').click(); }
+$('photoInput').addEventListener('change', async e => {
+  const f = e.target.files[0]; if (!f || !photoPet) return;
+  const headers = authHeaders(); if (headers === null) return;
+  const fd = new FormData(); fd.append('file', f);
+  const r = await fetch(`/api/pets/${encodeURIComponent(photoPet)}/photo`, {method: 'POST', headers, body: fd});
+  if (r.status === 401) localStorage.removeItem('litterbot_token');
+  if (!r.ok) { const b = await r.json().catch(() => ({})); alert('Upload failed: ' + (b.detail || r.status)); return; }
+  loadPets();
+});
+
+async function loadAlerts() {
+  const a = await j('/api/alerts');
+  const box = $('alerts');
+  box.style.display = a.active.length ? 'block' : 'none';
+  box.innerHTML = a.active.map(x => `<div class="alert"><b>${esc(x.label)}</b><span>${esc(x.message)}</span>
+    <span class="sub" style="color:#d6b46a">since ${ago(x.opened_at)}</span>
+    <button class="x" title="Dismiss" onclick="dismissAlert(${x.id})">×</button></div>`).join('');
+  $('alertHist').innerHTML = a.history.length ? a.history.map(x => `<tr><td>${fmtTime(x.opened_at)}</td>
+    <td>${esc(x.message)} <span class="sub">${x.resolved_at ? '· cleared ' + ago(x.resolved_at) : '· active'}</span></td></tr>`).join('')
+    : '<tr><td colspan="2" class="sub">No alerts. Good kitties.</td></tr>';
+}
+async function dismissAlert(id) { await fetch(`/api/alerts/${id}/dismiss`, {method: 'POST'}); loadAlerts(); }
+
+let REPORTS = [];
+async function loadReports() {
+  REPORTS = await j('/api/reports');
+  const sel = $('reportSel'), keep = sel.value;
+  sel.innerHTML = REPORTS.map(r => `<option value="${r.id}">${r.week_start}</option>`).join('');
+  if (keep && REPORTS.some(r => String(r.id) === keep)) sel.value = keep;
+  showReport();
+}
+function showReport() {
+  const r = REPORTS.find(x => String(x.id) === $('reportSel').value) || REPORTS[0];
+  if (!r) return;
+  $('reportBody').textContent = r.body;
+  $('reportMeta').textContent = `${fmtTime(r.created_at)} · ${r.model ? 'written by ' + r.model : 'plain numbers (LLM unreachable)'}`;
+}
+async function genReport(btn) {
+  const headers = authHeaders(); if (headers === null) return;
+  btn.disabled = true; const t = btn.textContent; btn.textContent = 'Writing…';
+  try {
+    const r = await fetch('/api/reports/generate', {method: 'POST', headers});
+    if (!r.ok) { const b = await r.json().catch(() => ({})); alert('Failed: ' + (b.detail || r.status)); }
+    $('reportSel').value = ''; await loadReports();
+  } finally { btn.disabled = false; btn.textContent = t; }
+}
+
+const FAULT_COLORS = ['#f87171','#fb923c','#fbbf24','#a78bfa','#f472b6','#60a5fa','#34d399','#94a3b8'];
+async function loadFaults() {
+  const d = await j('/api/faults?days=90');
+  draw('faultChart', { type: 'bar',
+    data: { labels: d.days, datasets: d.series.map((s, i) => ({ label: s.name, data: s.counts, backgroundColor: FAULT_COLORS[i % FAULT_COLORS.length], stack: 'f' })) },
+    options: { maintainAspectRatio: false, scales: { x: {type: 'time', time: {unit: 'week'}, stacked: true}, y: {stacked: true, beginAtZero: true, ticks: {precision: 0}} } } });
+  $('faultTotals').innerHTML = d.totals.length
+    ? d.totals.map(t => `<span class="pill">${esc(t.name)}: <b>${t.count}</b></span>`).join('')
+    : '<span class="sub">No faults in the last 90 days.</span>';
+}
+
 async function loadAll() {
-  const jobs = [loadStatus, loadPets, loadWeights, loadVisits, loadLevels, loadCycles, loadHeat, loadLog];
+  const jobs = [loadStatus, loadAlerts, loadPets, loadReports, loadWeights, loadVisits, loadLevels, loadCycles, loadHeat, loadLog, loadFaults];
   const res = await Promise.allSettled(jobs.map(f => f()));
   res.filter(r => r.status === 'rejected').forEach(r => console.error(r.reason));
 }

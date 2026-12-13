@@ -5,8 +5,10 @@ services:
     restart: unless-stopped
     env_file: .env
     environment:
-      - TZ=America/Chicago
-    ports:
-      - "8795:8795"   # LAN + Tailscale only. Do NOT port-forward this on the router.
+      - TZ=${TZ:-UTC}   # set TZ in .env, e.g. TZ=America/New_York
+    # Host networking so the container can reach an Ollama instance that's only
+    # listening on the host's 127.0.0.1:11434. The dashboard listens on host port 8795.
+    # LAN + Tailscale only. Do NOT port-forward this on the router.
+    network_mode: host
     volumes:
-      - ./data:/data  # SQLite DB + cached Whisker token live here
+      - ./data:/data  # SQLite DB, cached Whisker token, cat photos

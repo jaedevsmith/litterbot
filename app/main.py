@@ -8,11 +8,11 @@ import os
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, Header, HTTPException
-from fastapi.responses import FileResponse
+from fastapi import FastAPI, File, Header, HTTPException, UploadFile
+from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from . import analytics, db
+from . import analytics, db, health, reporter
 from .mqtt_bridge import MqttBridge
 from .poller import Poller
 
@@ -34,21 +34,39 @@ mqtt = MqttBridge()
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     db.init()
-    task = None
+    os.makedirs(analytics.PHOTO_DIR, exist_ok=True)
+    tasks = []
     if not DISABLE_POLLER:
+        poller.hooks.append(health.evaluate)
         if mqtt.enabled:
             mqtt.start()
-            poller.on_update = mqtt.publish
-        task = asyncio.create_task(poller.run_forever())
+            poller.hooks.append(mqtt.publish)
+        tasks.append(asyncio.create_task(poller.run_forever()))
+        tasks.append(asyncio.create_task(scheduler()))
     yield
-    if task:
-        task.cancel()
+    for t in tasks:
+        t.cancel()
         try:
-            await task
+            await t
         except asyncio.CancelledError:
             pass
     await poller.close()
     mqtt.stop()
+
+
+async def scheduler():
+    """Every 5 min: weekly report check."""
+    while True:
+        try:
+            await reporter.maybe_run()
+        except Exception:
+            log.exception("scheduler tick failed")
+        await asyncio.sleep(300)
+
+
+def _check_token(x_token: str) -> None:
+    if CONTROL_TOKEN and x_token != CONTROL_TOKEN:
+        raise HTTPException(401, "Bad or missing X-Token")
 
 
 app = FastAPI(title="litterbot", lifespan=lifespan)
@@ -130,8 +148,7 @@ async def api_refresh():
 async def api_cmd(cmd: str, x_token: str = Header(default="")):
     if not ENABLE_CONTROLS:
         raise HTTPException(403, "Controls disabled (ENABLE_CONTROLS=false)")
-    if CONTROL_TOKEN and x_token != CONTROL_TOKEN:
-        raise HTTPException(401, "Bad or missing X-Token")
+    _check_token(x_token)
     if cmd not in {"clean", "reset", "nightlight_on", "nightlight_off"}:
         raise HTTPException(404, "Unknown command")
     try:
@@ -139,6 +156,89 @@ async def api_cmd(cmd: str, x_token: str = Header(default="")):
     except RuntimeError as e:
         raise HTTPException(503, str(e))
     return {"ok": ok, "cmd": cmd}
+
+
+# ---------------- health
+@app.get("/api/alerts")
+def api_alerts():
+    return {"active": health.active_alerts(), "history": health.alert_history(90)}
+
+
+@app.post("/api/alerts/{alert_id}/dismiss")
+def api_dismiss(alert_id: int):
+    health.dismiss(alert_id)
+    return {"ok": True}
+
+
+@app.get("/api/faults")
+def api_faults(days: int = 90):
+    return analytics.faults(days)
+
+
+@app.get("/api/vet-report")
+def api_vet_report(days: int = 90):
+    return analytics.vet_report(days)
+
+
+@app.get("/report")
+def report_page():
+    return FileResponse(STATIC / "report.html")
+
+
+# ---------------- weekly LLM report
+@app.get("/api/reports")
+def api_reports(limit: int = 12):
+    return reporter.list_reports(limit)
+
+
+@app.post("/api/reports/generate")
+async def api_generate_report(x_token: str = Header(default="")):
+    _check_token(x_token)
+    return await reporter.generate(push=False)
+
+
+# ---------------- cat photos
+MAX_PHOTO_BYTES = 15 * 1024 * 1024
+
+
+@app.post("/api/pets/{pet_id}/photo")
+async def api_upload_photo(pet_id: str, file: UploadFile = File(...), x_token: str = Header(default="")):
+    _check_token(x_token)
+    if pet_id not in analytics.pet_names():
+        raise HTTPException(404, "Unknown pet")
+    raw = await file.read(MAX_PHOTO_BYTES + 1)
+    if len(raw) > MAX_PHOTO_BYTES:
+        raise HTTPException(413, "Photo too big (15 MB max)")
+    from io import BytesIO
+
+    from PIL import Image, ImageOps
+
+    try:
+        img = Image.open(BytesIO(raw))
+        img = ImageOps.exif_transpose(img).convert("RGB")
+    except Exception:
+        raise HTTPException(400, "Not an image I can read")
+    img = ImageOps.fit(img, (256, 256), Image.Resampling.LANCZOS)  # center-crop square thumbnail
+    path = analytics.photo_path(pet_id)
+    img.save(path, "JPEG", quality=85)
+    return {"ok": True}
+
+
+@app.get("/api/pets/{pet_id}/photo")
+def api_get_photo(pet_id: str):
+    path = analytics.photo_path(pet_id)
+    if not os.path.exists(path):
+        raise HTTPException(404, "No photo")
+    return FileResponse(path, media_type="image/jpeg", headers={"Cache-Control": "no-cache"})
+
+
+@app.delete("/api/pets/{pet_id}/photo")
+def api_delete_photo(pet_id: str, x_token: str = Header(default="")):
+    _check_token(x_token)
+    path = analytics.photo_path(pet_id)
+    if os.path.exists(path):
+        os.remove(path)
+    return Response(status_code=204)
 
 
 app.mount("/static", StaticFiles(directory=STATIC), name="static")

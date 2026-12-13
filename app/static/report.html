@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Litter box health report</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.6/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns@3.0.0/dist/chartjs-adapter-date-fns.bundle.min.js"></script>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;background:#f3f4f6;color:#111827;font:13px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+  .page{max-width:880px;margin:24px auto;background:#fff;padding:36px 44px;border-radius:8px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+  h1{font-size:22px;margin:0}
+  h2{font-size:17px;margin:28px 0 8px;padding-bottom:6px;border-bottom:2px solid #e5e7eb;display:flex;align-items:center;gap:10px}
+  h2 img{width:36px;height:36px;border-radius:50%;object-fit:cover}
+  h3{font-size:12px;text-transform:uppercase;letter-spacing:.5px;color:#6b7280;margin:16px 0 6px}
+  .meta{color:#6b7280;margin-top:4px}
+  .toolbar{display:flex;gap:8px;align-items:center;max-width:880px;margin:16px auto 0}
+  .toolbar button,.toolbar select{font:inherit;padding:7px 12px;border-radius:6px;border:1px solid #d1d5db;background:#fff;cursor:pointer}
+  .toolbar button.primary{background:#111827;color:#fff;border-color:#111827}
+  table{border-collapse:collapse;width:100%}
+  td,th{padding:5px 8px;border-bottom:1px solid #f0f1f3;text-align:left}
+  th{color:#6b7280;font-weight:500;width:45%}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+  .chart{position:relative;height:190px}
+  .note{color:#6b7280;font-size:11.5px;margin-top:24px;border-top:1px solid #e5e7eb;padding-top:10px}
+  .cat{break-inside:avoid-page}
+  .cat + .cat{break-before:page}
+  @media print{
+    body{background:#fff}
+    .toolbar{display:none}
+    .page{box-shadow:none;margin:0;max-width:none;padding:0}
+    @page{margin:14mm}
+  }
+</style>
+</head>
+<body>
+<div class="toolbar">
+  <select id="days" onchange="location.search='?days='+this.value">
+    <option value="30">Last 30 days</option><option value="60">Last 60 days</option>
+    <option value="90">Last 90 days</option><option value="180">Last 180 days</option><option value="365">Last year</option>
+  </select>
+  <button class="primary" onclick="window.print()">Print / Save as PDF</button>
+</div>
+<div class="page">
+  <h1>Litter box health report</h1>
+  <div class="meta" id="meta">Loading…</div>
+  <div id="cats"></div>
+  <div id="alerts"></div>
+  <div class="note">
+    Data recorded automatically by a Litter-Robot 4 (built-in scale + entry sensors). Weights are the robot's
+    per-cat SmartScale readings and can vary a few tenths of a pound from visit to visit. Visits are weigh-ins
+    matched to each cat by weight. Visit length is estimated from the robot's clean-cycle timer, so treat it as
+    approximate.
+  </div>
+</div>
+<script>
+Chart.defaults.animation = false;
+Chart.defaults.font.family = 'system-ui,-apple-system,Segoe UI,Roboto,sans-serif';
+Chart.defaults.font.size = 11;
+const esc = t => String(t ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const days = Number(new URLSearchParams(location.search).get('days') || 90);
+document.getElementById('days').value = String(days);
+const fmtDur = s => s == null ? '—' : s < 90 ? `${Math.round(s)} sec` : `${(s/60).toFixed(1)} min`;
+const fmtDate = iso => new Date(iso).toLocaleDateString([], {month: 'short', day: 'numeric', year: 'numeric'});
+const lb = v => v == null ? '—' : `${v.toFixed(2)} lb`;
+
+(async () => {
+  const d = await (await fetch('/api/vet-report?days=' + days)).json();
+  const pets = await (await fetch('/api/pets')).json();
+  const photo = Object.fromEntries(pets.map(p => [p.id, p.has_photo ? `/api/pets/${encodeURIComponent(p.id)}/photo` : p.image_url]));
+  document.getElementById('meta').textContent =
+    `${fmtDate(d.start + 'T12:00')} – ${fmtDate(d.end + 'T12:00')} (${d.days} days) · generated ${d.generated}`;
+
+  document.getElementById('cats').innerHTML = d.pets.map((p, i) => {
+    const change = (p.weight_start && p.weight_end) ? p.weight_end - p.weight_start : null;
+    const pct = change != null ? (change / p.weight_start * 100) : null;
+    return `<section class="cat">
+      <h2>${photo[p.id] ? `<img src="${photo[p.id]}" alt="">` : ''}${esc(p.name)}</h2>
+      <div class="grid2">
+        <table>
+          <tr><th>Weight at start of period</th><td>${lb(p.weight_start)}</td></tr>
+          <tr><th>Weight now (last 2 weeks)</th><td>${lb(p.weight_end)}</td></tr>
+          <tr><th>Change</th><td>${change == null ? '—' : `${change >= 0 ? '+' : ''}${change.toFixed(2)} lb (${pct >= 0 ? '+' : ''}${pct.toFixed(1)}%)`}</td></tr>
+          <tr><th>Range</th><td>${lb(p.weight_min)} – ${lb(p.weight_max)}</td></tr>
+        </table>
+        <table>
+          <tr><th>Avg visits / day</th><td>${p.visits_avg ?? '—'}</td></tr>
+          <tr><th>Most visits in one day</th><td>${p.visits_max ?? '—'}</td></tr>
+          <tr><th>Typical visit length</th><td>${fmtDur(p.duration.median_s)}</td></tr>
+          <tr><th>Very short visits</th><td>${p.duration.short} of ${p.duration.measured} measured</td></tr>
+        </table>
+      </div>
+      <h3>Weight</h3><div class="chart"><canvas id="w${i}"></canvas></div>
+      <div class="grid2">
+        <div><h3>Visits per day</h3><div class="chart"><canvas id="v${i}"></canvas></div></div>
+        <div><h3>Visits by time of day</h3><div class="chart"><canvas id="h${i}"></canvas></div></div>
+      </div>
+    </section>`;
+  }).join('') || '<p>No cat data yet.</p>';
+
+  d.pets.forEach((p, i) => {
+    new Chart(document.getElementById('w' + i), { type: 'line',
+      data: { datasets: [{ data: p.weights.map(([x, y]) => ({x, y})), borderColor: '#2563eb', pointRadius: 1.5, tension: .25 }] },
+      options: { maintainAspectRatio: false, plugins: {legend: {display: false}},
+        scales: { x: {type: 'time', time: {unit: days > 120 ? 'month' : 'week'}}, y: {title: {display: true, text: 'lb'}} } } });
+    new Chart(document.getElementById('v' + i), { type: 'bar',
+      data: { labels: d.visit_days, datasets: [{ data: p.visits_daily, backgroundColor: '#60a5fa' }] },
+      options: { maintainAspectRatio: false, plugins: {legend: {display: false}},
+        scales: { x: {type: 'time', time: {unit: days > 120 ? 'month' : 'week'}}, y: {beginAtZero: true, ticks: {precision: 0}} } } });
+    new Chart(document.getElementById('h' + i), { type: 'bar',
+      data: { labels: [...Array(24).keys()].map(h => (h % 12 || 12) + (h < 12 ? 'a' : 'p')),
+        datasets: [{ data: p.hours, backgroundColor: '#a78bfa' }] },
+      options: { maintainAspectRatio: false, plugins: {legend: {display: false}}, scales: { y: {beginAtZero: true, ticks: {precision: 0}} } } });
+  });
+
+  const a = d.alerts;
+  document.getElementById('alerts').innerHTML = `<h2>Alerts during this period</h2>` + (a.length
+    ? `<table>${a.map(x => `<tr><th style="width:22%">${fmtDate(x.opened_at)}</th><td>${esc(x.message)}${x.resolved_at ? ` <span style="color:#6b7280">(cleared ${fmtDate(x.resolved_at)})</span>` : ' <b>(ongoing)</b>'}</td></tr>`).join('')}</table>`
+    : '<p class="meta">None.</p>');
+})();
+</script>
+</body>
+</html>

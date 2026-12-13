@@ -66,7 +66,7 @@ class Poller:
         self.last_poll: str | None = None
         self.last_pet_poll: datetime | None = None
         self._lock = asyncio.Lock()
-        self.on_update = None  # optional async callback (used by MQTT bridge)
+        self.hooks: list = []  # async callables run after every successful poll
 
     # ---------- connection ----------
     async def connect(self) -> None:
@@ -142,20 +142,20 @@ class Poller:
 
             self.last_poll = db.utcnow()
             db.set_meta("last_poll", self.last_poll)
-        if self.on_update:
+        for hook in self.hooks:
             try:
-                await self.on_update()
+                await hook()
             except Exception:
-                log.exception("on_update hook failed")
+                log.exception("post-poll hook %s failed", getattr(hook, "__name__", hook))
 
     # ---------- storage ----------
     def _store_robot(self, r: LitterRobot4) -> None:
         with db.db() as c:
             c.execute(
-                "INSERT INTO robots(serial,name,model,firmware,updated_at) VALUES(?,?,?,?,?) "
+                "INSERT INTO robots(serial,name,model,firmware,updated_at,wait_minutes) VALUES(?,?,?,?,?,?) "
                 "ON CONFLICT(serial) DO UPDATE SET name=excluded.name, model=excluded.model, "
-                "firmware=excluded.firmware, updated_at=excluded.updated_at",
-                (r.serial, r.name, r.model, r.firmware, db.utcnow()),
+                "firmware=excluded.firmware, updated_at=excluded.updated_at, wait_minutes=excluded.wait_minutes",
+                (r.serial, r.name, r.model, r.firmware, db.utcnow(), r.clean_cycle_wait_time_minutes),
             )
 
     def _store_snapshot(self, r: LitterRobot4) -> None:

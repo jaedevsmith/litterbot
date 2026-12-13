@@ -74,6 +74,28 @@ CREATE TABLE IF NOT EXISTS pet_weights (
 );
 CREATE INDEX IF NOT EXISTS ix_pw_ts ON pet_weights(ts);
 
+-- health alerts: one open row per (pet, kind) until the condition clears
+CREATE TABLE IF NOT EXISTS alerts (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    pet_id      TEXT,
+    kind        TEXT NOT NULL,
+    message     TEXT NOT NULL,
+    opened_at   TEXT NOT NULL,
+    resolved_at TEXT,
+    dismissed   INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS ix_alert_open ON alerts(resolved_at);
+
+-- weekly LLM-written cat reports
+CREATE TABLE IF NOT EXISTS reports (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    week_start  TEXT NOT NULL,     -- local date (Mon) the report covers
+    created_at  TEXT NOT NULL,
+    body        TEXT NOT NULL,
+    stats_json  TEXT NOT NULL,
+    model       TEXT
+);
+
 CREATE TABLE IF NOT EXISTS meta (
     key   TEXT PRIMARY KEY,
     value TEXT
@@ -112,9 +134,21 @@ def db():
         conn.close()
 
 
+# columns added after the first release; ALTER is a no-op if they already exist
+MIGRATIONS = [
+    "ALTER TABLE visits ADD COLUMN duration_s REAL",  # NULL = not computed yet, -1 = unknown
+    "ALTER TABLE robots ADD COLUMN wait_minutes INTEGER",
+]
+
+
 def init() -> None:
     with db() as c:
         c.executescript(SCHEMA)
+        for stmt in MIGRATIONS:
+            try:
+                c.execute(stmt)
+            except sqlite3.OperationalError:
+                pass  # column already there
 
 
 def get_meta(key: str, default: str | None = None) -> str | None:

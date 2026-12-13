@@ -2,3 +2,5 @@ pylitterbot==2025.9.0
 fastapi>=0.115
 uvicorn[standard]>=0.30
 paho-mqtt>=2.1
+python-multipart>=0.0.9
+pillow>=10.4
